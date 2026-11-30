@@ -5,7 +5,7 @@
 R=$(cd "$(dirname "$0")/../.." && pwd)	# this repository (src/, upstream/freebsd-sha)
 W="${1:-/root/oss}"; OUT="$2"; H="$R/tools/sdk"
 # the open sources, migcom and the header tree, as build-open-sdk.sh makes them (kept when the directory already has them)
-[ -f $W/sdk/usr/include/stdio.h ] && [ -x $W/build/mig/migcom ] && [ -d $W/dyld ] || { sh $H/fetch-sources.sh $W && sh $H/build-migcom.sh $W && sh $H/gen-headers.sh $W/inc && sh $H/assemble-sdk.sh $W; } || exit 1
+[ -f $W/sdk/usr/include/stdio.h ] && [ -x $W/build/mig/migcom ] && [ -f $W/dyld/dyld/dyldMain.cpp ] || { sh $H/fetch-sources.sh $W && sh $H/build-migcom.sh $W && sh $H/gen-headers.sh $W/inc && sh $H/assemble-sdk.sh $W; } || exit 1
 # this build adds and replaces headers: on a copy of the tree, the ISO's other programs keep theirs
 rm -rf $W/dyld-sdk; cp -R $W/sdk $W/dyld-sdk; I=$W/dyld-sdk/usr/include; L=$W/llvm-libcxx/libcxx; C=$W/libcxx-cfg
 # the sources only this build needs (not in fetch-sources.sh, which the ISO build runs)
@@ -163,7 +163,7 @@ struct fat_arch_64 { int32_t cputype; int32_t cpusubtype; uint64_t offset; uint6
 #endif
 P
 RES=$(ls -d /usr/local/llvm21/lib/clang/*/include | tail -1); CXX=/usr/local/llvm21/bin/clang++
-cd $W/dyld
+cd $W/dyld || exit 1
 FL="--target=x86_64-apple-macosx14.0 -std=c++20 -nostdinc -nostdinc++ -isystem $C/avail -isystem $C -isystem $L/include -isystem $W/llvm-libcxx/libcxxabi/include -isystem $RES -isystem $I -include $C/dyld_prelude.h -I$W/dyld -Ilsl -I$W/libplatform/private -I$W/xnu/libsyscall/wrappers/libproc -Idyld -Icommon -Iinclude -Iinclude/mach-o -Imach_o -Imach_o_writer -DDYLD_EXCLAVEKIT_UNAVAILABLE= -DDYLD_DRIVERKIT_UNAVAILABLE= -Ilibdyld -Icache_builder -Iother-tools -DBUILDING_DYLD=1 -I$R/src/include -D_DONT_USE_CTYPE_INLINE_ -DXNU_PLATFORM_MacOSX -D_FORTIFY_SOURCE=0 -fno-exceptions -fno-rtti -fno-unwind-tables -fno-threadsafe-statics -D_LIBCPP_NO_EXCEPTIONS=1 -Os -DSUPPORT_VM_LAYOUT=1 -w -ferror-limit=0"
 OBJ=$W/dyld-obj; rm -rf $OBJ; mkdir -p $OBJ/err
 SRC="$(ls dyld/*.cpp common/*.cpp mach_o/*.cpp lsl/*.cpp | grep -v -x -e common/SymbolsCache.cpp -e mach_o/LinkerOptimizationHints.cpp)"	# not part of dyld: SymbolsCache (cache tools, sqlite), the linker's optimization hints
@@ -186,7 +186,7 @@ for f in $R/src/stubs.c $R/src/digest.c $R/upstream/freebsd-sha/sha1.c $R/upstre
   n=$(basename $f .c); $CC $CFL -std=gnu11 -Wno-implicit-function-declaration -I$R/src/include/shim -I$R/upstream/freebsd-sha -I$W/libplatform/private -c $f -o $OBJ/pear_$n.o 2>$OBJ/err/$n.txt && rm $OBJ/err/$n.txt || { echo "== $n"; grep -m5 error: $OBJ/err/$n.txt; }
 done
 $CXX $FL -c $R/src/stubs.cpp -o $OBJ/pear_stubs_cpp.o 2>$OBJ/err/stubs_cpp.txt && rm $OBJ/err/stubs_cpp.txt || { echo "== stubs.cpp"; grep -m5 error: $OBJ/err/stubs_cpp.txt; }
-. "$(dirname "$0")/build-dyld-libs.sh"
+. "$H/build-dyld-libs.sh"
 /usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 14.0 14.0 -e __dyld_start -pagezero_size 0 -image_base 0 -fixup_chains -exported_symbol __dyld_start -o $W/dyld-obj/dyld.exe $OBJ/*.o $OBJ/lib*.a > $OBJ/link.txt 2>&1 && python3 $R/tools/sdk/mkdylinker.py $OBJ/dyld.exe $OBJ/dyld && echo "LINKED: $OBJ/dyld" || {
   grep "undefined symbol" $OBJ/link.txt | sed -e "s/.*undefined symbol: //" | sort -u > $OBJ/undefined.txt; echo "undefined symbols: $(wc -l < $OBJ/undefined.txt)"; }
 cat $OBJ/err/*.txt 2>/dev/null | grep -E "error:" | sed -E 's/^[^ ]+ //' | sort | uniq -c | sort -rn | head -14
