@@ -35,7 +35,7 @@ void
 ccdigest_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, unsigned char *digest)
 {
 	union state *s = (union state *)ctx;
-	if (di->kind == 1) { sha1_pad(&s->s1); sha1_result(&s->s1, (char *)digest); }
+	if (di->kind == 1) sha1_result(&s->s1, (char *)digest);	/* pads by itself */
 	else if (di->kind == 256) SHA256_Final(digest, &s->s256);
 	else SHA384_Final(digest, &s->s384);
 }

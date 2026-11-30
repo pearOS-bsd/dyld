@@ -174,6 +174,9 @@ total=$(echo $SRC | wc -w); ok=$(ls $OBJ/*.o 2>/dev/null | wc -l); echo "compile
 CFL=$(echo "$FL" | sed -e "s/-std=c++20//" -e "s/-nostdinc++//" -e "s| -isystem $L/include||" -e "s| -isystem $W/llvm-libcxx/libcxxabi/include||" -e "s/-fno-rtti//" -e "s/-fno-threadsafe-statics//")
 CC=/usr/local/llvm21/bin/clang
 for f in dyld/glue.c dyld/dyldStartup.s lsl/ProtectedStack.s; do o=$OBJ/$(echo ${f%.*} | tr / _).o; $CC $(case $f in *.s) echo "$CFL" | sed "s/-include [^ ]*dyld_prelude.h//";; *) echo "$CFL";; esac) -c $f -o $o 2>$OBJ/err/$(basename $f).txt && rm $OBJ/err/$(basename $f).txt || { echo "== $f"; grep -m5 error: $OBJ/err/$(basename $f).txt; }; done
+# the digests (our src/digest.c over FreeBSD's SHA) against the system's tools, built natively before they go into dyld
+D=$OBJ/digest; mkdir -p $D
+cc -w -I$R/src/include -I$R/src/include/shim -I$R/upstream/freebsd-sha -o $D/t $R/tools/sdk/test-digest.c $R/src/digest.c $R/upstream/freebsd-sha/sha1.c $R/upstream/freebsd-sha/sha256c.c $R/upstream/freebsd-sha/sha512c.c && $D/t $D/data > $D/ours && { sha1 -q $D/data; sha256 -q $D/data; sha384 -q $D/data; } > $D/ref && cmp -s $D/ours $D/ref && echo "digest test: SHA-1, SHA-256, SHA-384 as the system tools" || { echo "digest test FAILED"; exit 1; }
 # ours: the stand-ins for what is closed (src/stubs.c, stubs.cpp, digest.c) and FreeBSD's SHA code
 for f in $R/src/stubs.c $R/src/digest.c $R/upstream/freebsd-sha/sha1.c $R/upstream/freebsd-sha/sha256c.c $R/upstream/freebsd-sha/sha512c.c; do
   n=$(basename $f .c); $CC $CFL -std=gnu11 -Wno-implicit-function-declaration -I$R/src/include/shim -I$R/upstream/freebsd-sha -I$W/libplatform/private -c $f -o $OBJ/pear_$n.o 2>$OBJ/err/$n.txt && rm $OBJ/err/$n.txt || { echo "== $n"; grep -m5 error: $OBJ/err/$n.txt; }
