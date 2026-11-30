@@ -1,8 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause (our script; the sources it compiles are Apple open source, APSL-2.0, fetched by fetch-sources.sh)
-# usage: run on FreeBSD after fetch-sources.sh (also brings cctools, AvailabilityVersions and the LLVM headers), build-migcom.sh, gen-headers.sh, assemble-sdk.sh
+# usage: run on FreeBSD after fetch-sources.sh, build-migcom.sh, gen-headers.sh, assemble-sdk.sh.  NOT part of the ISO build yet: it adds headers to WORK/sdk, which the ISO's other programs share, build-migcom.sh, gen-headers.sh, assemble-sdk.sh
 #   sh tools/sdk/build-dyld.sh [WORK]     -> compiles the dyld sources to WORK/dyld-obj, prints pass/fail and the most common errors (docs/BUILD-FROM-SOURCE.md)
 W="${1:-/root/oss}"; I=$W/sdk/usr/include; L=$W/llvm-libcxx/libcxx; C=$W/libcxx-cfg
+# the sources only this build needs (not in fetch-sources.sh, which the ISO build runs)
+for n in cctools AvailabilityVersions; do [ -d $W/$n ] || git clone -q --depth 1 https://github.com/apple-oss-distributions/$n $W/$n || exit 1; done
+# libc++ and libunwind headers of LLVM (Apache-2.0 with LLVM exceptions), only those folders
+[ -d $W/llvm-libcxx ] || git clone -q --depth 1 --filter=blob:none --sparse --branch llvmorg-21.1.8 https://github.com/llvm/llvm-project $W/llvm-libcxx || exit 1
+git -C $W/llvm-libcxx sparse-checkout set libcxx/include libcxx/vendor libcxxabi/include libunwind/include || exit 1
 mkdir -p $I/System/sys $C
 cp $W/xnu/bsd/sys/reason.h $I/System/sys/ 2>/dev/null
 cp $W/Libc/include/FreeBSD/nl_types.h $I/ 2>/dev/null
@@ -45,7 +50,7 @@ mkdir -p $I/kern
 cp $W/xnu/osfmk/kern/kcdata.h $I/kern/ 2>/dev/null; cp $W/Libc/darwin/libc_private.h $I/ 2>/dev/null
 awk '/^[0-9]+[ \t]/ { n=$1; if (match($0,/[{][^}]*[}]/)) { d=substr($0,RSTART,RLENGTH); if (match(d,/[a-z_0-9A-Z]+[(]/)) { nm=substr(d,RSTART,RLENGTH-1); print "#define\tSYS_" nm "\t" n } } }' $W/xnu/bsd/kern/syscalls.master > $I/sys/syscall.h
 [ -f $I/sandbox.h ] || echo "/* stub: private header, not in the open sources */" > $I/sandbox.h
-mkdir -p $I/os $I/sandbox; cp $W/xnu/libkern/os/base_private.h $I/os/ 2>/dev/null; cp $W/xnu/libsyscall/mach/mach/mach_init.h $I/mach/ 2>/dev/null; [ -f $I/CrashReporterClient.h ] || echo "/* stub: private header, not in the open sources */" > $I/CrashReporterClient.h; [ -f $I/sandbox/private.h ] || echo "/* stub */" > $I/sandbox/private.h; [ -f $I/os/atomic_private.h ] || echo "/* stub: not in the open sources */" > $I/os/atomic_private.h
+mkdir -p $I/os $I/sandbox; cp $W/xnu/libkern/os/base_private.h $I/os/ 2>/dev/null; cp $W/xnu/libsyscall/mach/mach/mach_init.h $I/mach/ 2>/dev/null; [ -f $I/CrashReporterClient.h ] || echo "/* stub: private header, not in the open sources */" > $I/CrashReporterClient.h; [ -f $I/sandbox/private.h ] || echo "/* stub */" > $I/sandbox/private.h; cp $W/xnu/libkern/os/atomic.h $W/xnu/libkern/os/atomic_private.h $W/xnu/libkern/os/atomic_private_arch.h $W/xnu/libkern/os/atomic_private_impl.h $I/os/; cp $W/xnu/bsd/sys/ulock.h $W/xnu/bsd/sys/dirent_private.h $I/sys/
 # the FreeBSD flavour of Libc's xlocale_private.h is C only: add the casts C++ needs
 sed -i "" -e "s/struct xlocale_refcounted \*obj = val;/struct xlocale_refcounted *obj = (struct xlocale_refcounted *)val;/" $I/xlocale_private.h 2>/dev/null
 # the user side Mach headers of libsyscall (mach/mach.h with mach_init.h, mach_task_self, vm_allocate ...) in place of the kernel ones, os/ headers of libkern, CrashReporterClient
@@ -58,6 +63,12 @@ cat > $I/CrashReporterClient.h <<'R'
 #define CRSetCrashLogMessage(m) ((void)(m))
 #define CRSetCrashLogMessage2(m) ((void)(m))
 #define CRGetCrashLogMessage() ((const char *)0)
+/* os/crashlog_private.h (libplatform) writes into this; defined in dyld/src/stubs.c */
+struct crashreporter_annotations_t { const char *message, *message2, *signature, *backtrace; unsigned long long abort_cause; };
+#ifdef __cplusplus
+extern "C"
+#endif
+extern struct crashreporter_annotations_t gCRAnnotations;
 #endif
 R
 # the Mach interfaces as libsyscall sees them (LIBSYSCALL_INTERFACE: vm_allocate, vm_deallocate ... are declared; without it vm_map.defs skips them), ahead of the tree's headers
@@ -157,6 +168,7 @@ total=$(echo $SRC | wc -w); ok=$(ls $OBJ/*.o 2>/dev/null | wc -l); echo "compile
 CFL=$(echo "$FL" | sed -e "s/-std=c++20//" -e "s/-nostdinc++//" -e "s| -isystem $L/include||" -e "s| -isystem $W/llvm-libcxx/libcxxabi/include||" -e "s/-fno-rtti//" -e "s/-fno-threadsafe-statics//")
 CC=/usr/local/llvm21/bin/clang
 for f in dyld/glue.c dyld/dyldStartup.s lsl/ProtectedStack.s; do o=$OBJ/$(echo ${f%.*} | tr / _).o; $CC $(case $f in *.s) echo "$CFL" | sed "s/-include [^ ]*dyld_prelude.h//";; *) echo "$CFL";; esac) -c $f -o $o 2>$OBJ/err/$(basename $f).txt && rm $OBJ/err/$(basename $f).txt || { echo "== $f"; grep -m5 error: $OBJ/err/$(basename $f).txt; }; done
-/usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 14.0 14.0 -dylinker -e __dyld_start -o $W/dyld-obj/dyld $OBJ/*.o > $OBJ/link.txt 2>&1 && echo "LINKED: $W/dyld-obj/dyld" || {
+. "$(dirname "$0")/build-dyld-libs.sh"
+/usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 14.0 14.0 -dylinker -e __dyld_start -o $W/dyld-obj/dyld $OBJ/*.o $OBJ/lib*.a > $OBJ/link.txt 2>&1 && echo "LINKED: $W/dyld-obj/dyld" || {
   grep "undefined symbol" $OBJ/link.txt | sed -e "s/.*undefined symbol: //" | sort -u > $OBJ/undefined.txt; echo "undefined symbols: $(wc -l < $OBJ/undefined.txt)"; }
 cat $OBJ/err/*.txt 2>/dev/null | grep -E "error:" | sed -E 's/^[^ ]+ //' | sort | uniq -c | sort -rn | head -14
