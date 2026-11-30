@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause (our script; the sources it compiles are Apple open source, APSL-2.0, fetched by fetch-sources.sh)
 # usage: run on FreeBSD after fetch-sources.sh, build-migcom.sh, gen-headers.sh, assemble-sdk.sh.  NOT part of the ISO build yet: it adds headers to WORK/sdk, which the ISO's other programs share, build-migcom.sh, gen-headers.sh, assemble-sdk.sh
 #   sh tools/sdk/build-dyld.sh [WORK]     -> compiles the dyld sources to WORK/dyld-obj, prints pass/fail and the most common errors (docs/BUILD-FROM-SOURCE.md)
+R=$(cd "$(dirname "$0")/../.." && pwd)	# this repository (src/, upstream/freebsd-sha)
 W="${1:-/root/oss}"; I=$W/sdk/usr/include; L=$W/llvm-libcxx/libcxx; C=$W/libcxx-cfg
 # the sources only this build needs (not in fetch-sources.sh, which the ISO build runs)
 for n in cctools AvailabilityVersions; do [ -d $W/$n ] || git clone -q --depth 1 https://github.com/apple-oss-distributions/$n $W/$n || exit 1; done
@@ -159,7 +160,7 @@ struct fat_arch_64 { int32_t cputype; int32_t cpusubtype; uint64_t offset; uint6
 P
 RES=$(ls -d /usr/local/llvm21/lib/clang/*/include | tail -1); CXX=/usr/local/llvm21/bin/clang++
 cd $W/dyld
-FL="--target=x86_64-apple-macosx14.0 -std=c++20 -nostdinc -nostdinc++ -isystem $C/avail -isystem $C -isystem $L/include -isystem $W/llvm-libcxx/libcxxabi/include -isystem $RES -isystem $I -include $C/dyld_prelude.h -I$W/dyld -Ilsl -I$W/libplatform/private -I$W/xnu/libsyscall/wrappers/libproc -Idyld -Icommon -Iinclude -Iinclude/mach-o -Imach_o -Imach_o_writer -DDYLD_EXCLAVEKIT_UNAVAILABLE= -DDYLD_DRIVERKIT_UNAVAILABLE= -Ilibdyld -Icache_builder -Iother-tools -DBUILDING_DYLD=1 -DXNU_PLATFORM_MacOSX -D_FORTIFY_SOURCE=0 -fno-exceptions -fno-rtti -fno-unwind-tables -fno-threadsafe-statics -D_LIBCPP_NO_EXCEPTIONS=1 -Os -DSUPPORT_VM_LAYOUT=1 -w -ferror-limit=0"
+FL="--target=x86_64-apple-macosx14.0 -std=c++20 -nostdinc -nostdinc++ -isystem $C/avail -isystem $C -isystem $L/include -isystem $W/llvm-libcxx/libcxxabi/include -isystem $RES -isystem $I -include $C/dyld_prelude.h -I$W/dyld -Ilsl -I$W/libplatform/private -I$W/xnu/libsyscall/wrappers/libproc -Idyld -Icommon -Iinclude -Iinclude/mach-o -Imach_o -Imach_o_writer -DDYLD_EXCLAVEKIT_UNAVAILABLE= -DDYLD_DRIVERKIT_UNAVAILABLE= -Ilibdyld -Icache_builder -Iother-tools -DBUILDING_DYLD=1 -I$R/src/include -D_DONT_USE_CTYPE_INLINE_ -DXNU_PLATFORM_MacOSX -D_FORTIFY_SOURCE=0 -fno-exceptions -fno-rtti -fno-unwind-tables -fno-threadsafe-statics -D_LIBCPP_NO_EXCEPTIONS=1 -Os -DSUPPORT_VM_LAYOUT=1 -w -ferror-limit=0"
 OBJ=$W/dyld-obj; rm -rf $OBJ; mkdir -p $OBJ/err
 SRC="$(ls dyld/*.cpp common/*.cpp mach_o/*.cpp lsl/*.cpp | grep -v -x -e common/SymbolsCache.cpp -e mach_o/LinkerOptimizationHints.cpp)"	# not part of dyld: SymbolsCache (cache tools, sqlite), the linker's optimization hints
 # one small script per file's work: the flags are too long for xargs -I
@@ -173,6 +174,11 @@ total=$(echo $SRC | wc -w); ok=$(ls $OBJ/*.o 2>/dev/null | wc -l); echo "compile
 CFL=$(echo "$FL" | sed -e "s/-std=c++20//" -e "s/-nostdinc++//" -e "s| -isystem $L/include||" -e "s| -isystem $W/llvm-libcxx/libcxxabi/include||" -e "s/-fno-rtti//" -e "s/-fno-threadsafe-statics//")
 CC=/usr/local/llvm21/bin/clang
 for f in dyld/glue.c dyld/dyldStartup.s lsl/ProtectedStack.s; do o=$OBJ/$(echo ${f%.*} | tr / _).o; $CC $(case $f in *.s) echo "$CFL" | sed "s/-include [^ ]*dyld_prelude.h//";; *) echo "$CFL";; esac) -c $f -o $o 2>$OBJ/err/$(basename $f).txt && rm $OBJ/err/$(basename $f).txt || { echo "== $f"; grep -m5 error: $OBJ/err/$(basename $f).txt; }; done
+# ours: the stand-ins for what is closed (src/stubs.c, stubs.cpp, digest.c) and FreeBSD's SHA code
+for f in $R/src/stubs.c $R/src/digest.c $R/upstream/freebsd-sha/sha1.c $R/upstream/freebsd-sha/sha256c.c $R/upstream/freebsd-sha/sha512c.c; do
+  n=$(basename $f .c); $CC $CFL -std=gnu11 -Wno-implicit-function-declaration -I$R/src/include/shim -I$R/upstream/freebsd-sha -I$W/libplatform/private -c $f -o $OBJ/pear_$n.o 2>$OBJ/err/$n.txt && rm $OBJ/err/$n.txt || { echo "== $n"; grep -m5 error: $OBJ/err/$n.txt; }
+done
+$CXX $FL -c $R/src/stubs.cpp -o $OBJ/pear_stubs_cpp.o 2>$OBJ/err/stubs_cpp.txt && rm $OBJ/err/stubs_cpp.txt || { echo "== stubs.cpp"; grep -m5 error: $OBJ/err/stubs_cpp.txt; }
 . "$(dirname "$0")/build-dyld-libs.sh"
 /usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 14.0 14.0 -dylinker -e __dyld_start -o $W/dyld-obj/dyld $OBJ/*.o $OBJ/lib*.a > $OBJ/link.txt 2>&1 && echo "LINKED: $W/dyld-obj/dyld" || {
   grep "undefined symbol" $OBJ/link.txt | sed -e "s/.*undefined symbol: //" | sort -u > $OBJ/undefined.txt; echo "undefined symbols: $(wc -l < $OBJ/undefined.txt)"; }
