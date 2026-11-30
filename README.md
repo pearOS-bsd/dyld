@@ -7,3 +7,5 @@ The loader side of running Mac programs on FreeBSD (the kernel module is `darwin
 - `docs/` — notes on the real dyld (`REALDYLD.md`), the tools, compatibility, the toolchain.
 
 Today the real `dyld` of the Mac (`/usr/lib/dyld`) and the cache come from your own Mac (`macdeps`).  Plan: build dyld from the public source (`apple-oss-distributions/dyld`, APSL 2.0) and keep it here, with the licence and our changes marked.
+
+**dyld from source:** `sh tools/sdk/build-dyld.sh /root/oss dyld` on FreeBSD (git, python3, perl, llvm21); state and open points in `docs/BUILD-FROM-SOURCE.md`.
