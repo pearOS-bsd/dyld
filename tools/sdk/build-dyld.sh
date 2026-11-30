@@ -1,9 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause (our script; the sources it compiles are Apple open source, APSL-2.0, fetched by fetch-sources.sh)
-# usage: run on FreeBSD after fetch-sources.sh, build-migcom.sh, gen-headers.sh, assemble-sdk.sh.  NOT part of the ISO build yet: it adds headers to WORK/sdk, which the ISO's other programs share, build-migcom.sh, gen-headers.sh, assemble-sdk.sh
-#   sh tools/sdk/build-dyld.sh [WORK]     -> compiles the dyld sources to WORK/dyld-obj, prints pass/fail and the most common errors (docs/BUILD-FROM-SOURCE.md)
+# usage: run on FreeBSD; needs git, python3, perl, llvm21.  Brings what WORK does not have (fetch-sources.sh, build-migcom.sh, gen-headers.sh, assemble-sdk.sh)
+#   sh tools/sdk/build-dyld.sh [WORK [OUT]]   -> WORK/dyld-obj/dyld (a copy as OUT); exit status 0 only when it linked (docs/BUILD-FROM-SOURCE.md)
 R=$(cd "$(dirname "$0")/../.." && pwd)	# this repository (src/, upstream/freebsd-sha)
-W="${1:-/root/oss}"; I=$W/sdk/usr/include; L=$W/llvm-libcxx/libcxx; C=$W/libcxx-cfg
+W="${1:-/root/oss}"; OUT="$2"; H="$R/tools/sdk"
+# the open sources, migcom and the header tree, as build-open-sdk.sh makes them (kept when the directory already has them)
+[ -f $W/sdk/usr/include/stdio.h ] && [ -x $W/build/mig/migcom ] && [ -d $W/dyld ] || { sh $H/fetch-sources.sh $W && sh $H/build-migcom.sh $W && sh $H/gen-headers.sh $W/inc && sh $H/assemble-sdk.sh $W; } || exit 1
+# this build adds and replaces headers: on a copy of the tree, the ISO's other programs keep theirs
+rm -rf $W/dyld-sdk; cp -R $W/sdk $W/dyld-sdk; I=$W/dyld-sdk/usr/include; L=$W/llvm-libcxx/libcxx; C=$W/libcxx-cfg
 # the sources only this build needs (not in fetch-sources.sh, which the ISO build runs)
 for n in cctools AvailabilityVersions; do [ -d $W/$n ] || git clone -q --depth 1 https://github.com/apple-oss-distributions/$n $W/$n || exit 1; done
 # libc++ and libunwind headers of LLVM (Apache-2.0 with LLVM exceptions), only those folders
@@ -183,6 +187,9 @@ for f in $R/src/stubs.c $R/src/digest.c $R/upstream/freebsd-sha/sha1.c $R/upstre
 done
 $CXX $FL -c $R/src/stubs.cpp -o $OBJ/pear_stubs_cpp.o 2>$OBJ/err/stubs_cpp.txt && rm $OBJ/err/stubs_cpp.txt || { echo "== stubs.cpp"; grep -m5 error: $OBJ/err/stubs_cpp.txt; }
 . "$(dirname "$0")/build-dyld-libs.sh"
-/usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 14.0 14.0 -e __dyld_start -pagezero_size 0 -image_base 0 -fixup_chains -o $W/dyld-obj/dyld.exe $OBJ/*.o $OBJ/lib*.a > $OBJ/link.txt 2>&1 && python3 $R/tools/sdk/mkdylinker.py $OBJ/dyld.exe $OBJ/dyld && echo "LINKED: $OBJ/dyld" || {
+/usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 14.0 14.0 -e __dyld_start -pagezero_size 0 -image_base 0 -fixup_chains -exported_symbol __dyld_start -o $W/dyld-obj/dyld.exe $OBJ/*.o $OBJ/lib*.a > $OBJ/link.txt 2>&1 && python3 $R/tools/sdk/mkdylinker.py $OBJ/dyld.exe $OBJ/dyld && echo "LINKED: $OBJ/dyld" || {
   grep "undefined symbol" $OBJ/link.txt | sed -e "s/.*undefined symbol: //" | sort -u > $OBJ/undefined.txt; echo "undefined symbols: $(wc -l < $OBJ/undefined.txt)"; }
 cat $OBJ/err/*.txt 2>/dev/null | grep -E "error:" | sed -E 's/^[^ ]+ //' | sort | uniq -c | sort -rn | head -14
+[ -f $OBJ/dyld ] || { echo "dyld did not link (see $OBJ/err and $OBJ/link.txt)"; exit 1; }
+[ -n "$OUT" ] && cp $OBJ/dyld "$OUT"
+exit 0

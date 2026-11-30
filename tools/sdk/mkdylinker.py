@@ -20,7 +20,7 @@ def main(src, dst):
     magic, _, _, filetype, ncmds = struct.unpack_from("<IiiII", data, 0)
     if magic != MH_MAGIC_64 or filetype != MH_EXECUTE:
         sys.exit(f"{src}: not a 64-bit Mach-O executable")
-    off, seen = 32, set()
+    off, seen, imports = 32, set(), 0
     for _ in range(ncmds):
         cmd, size = struct.unpack_from("<II", data, off)
         seen.add(cmd)
@@ -35,7 +35,12 @@ def main(src, dst):
                 sys.exit(f"{src}: has a __PAGEZERO (link with -pagezero_size 0)")
             if name == b"__TEXT" and vmaddr:
                 sys.exit(f"{src}: __TEXT at {vmaddr:#x}, not 0: the kernel adds its own base")
+        if cmd == LC_DYLD_CHAINED_FIXUPS:
+            dataoff = struct.unpack_from("<I", data, off + 8)[0]
+            imports = struct.unpack_from("<I", data, dataoff + 16)[0]	# dyld_chained_fixups_header.imports_count
         off += size
+    if imports:
+        sys.exit(f"{src}: {imports} binds (weak symbols?): dyld only rebases itself, it cannot bind (export only the entry point)")
     if LC_DYLD_CHAINED_FIXUPS not in seen:
         sys.exit(f"{src}: no chained fixups (dyld rebases itself through them)")
     if LC_LOAD_DYLINKER not in seen:

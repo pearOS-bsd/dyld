@@ -1,0 +1,28 @@
+name: dyld
+# dyld-1378 built from the open sources on FreeBSD (tools/sdk/build-dyld.sh): it links, is a dynamic linker and has no binds of its own.  Running it needs
+# darwinator and the shared cache of an owner's Mac, so that is not done here.
+on:
+  push:
+    paths: ['tools/sdk/**', 'src/**', 'upstream/freebsd-sha/**', '.github/workflows/dyld.yml']
+  pull_request:
+    paths: ['tools/sdk/**', 'src/**', 'upstream/freebsd-sha/**', '.github/workflows/dyld.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dyld on FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          usesh: true
+          run: |
+            pkg install -y git python3 perl5 llvm21
+            sh tools/sdk/build-dyld.sh /root/work "$PWD/dyld" || { cat /root/work/dyld-obj/err/*.txt | head -60; exit 1; }
+            /usr/local/llvm21/bin/llvm-objdump --macho --private-header dyld | grep -q DYLINKER
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dyld-x86_64
+          path: dyld
