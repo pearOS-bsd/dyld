@@ -32,6 +32,6 @@ Placement: libc++ sources go to `libcxx/upstream/` (with PROVENANCE.md) when we 
 Seen on the image (QEMU, the owner's cache disk): `dyldcheck` ok; an Objective-C program prints its line; Dock, Spotlight, Control Center start and the Control Center panel opens; `procstat` shows our `__TEXT` mapped.
 
 Open:
-1. **Menu bar clock drawn twice** (SystemUIServer's under Control Center's) in 2 of 2 boots of one image with our dyld, not in 1 boot of the same image with the Mac's.  Cause not known; a guess to check: just-in-time loading is slower and changes who comes up first.
+1. Menu bar clock drawn twice: **not caused by dyld** (the first reading was wrong; it also shows with the Mac's dyld after Control Center restarts).  Control Center never writes `/tmp/.pearos-cc-statusbar` because `uname` tells a Mach-O program "Darwin", so SystemUIServer does not step aside (pearOS-bsd/apps, not fixed yet).
 2. `lsd` crashes at boot (SIGSEGV 0x7ff81ffeac02) with both dylds: not ours, but open.
 3. Not measured: launch time and memory against the Mac's dyld; arm64; other programs.
