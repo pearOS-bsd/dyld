@@ -18,6 +18,9 @@ for fn, pat, rep in [
  ('NSEnumerator.h',   r'@interface NSEnumerator\s*:\s*NSObject',              '@interface NSEnumerator<__covariant ObjectType> : NSObject'),
 ]:
     if sub(fn, pat, rep): done.append(fn)
+# NSComparisonResult is an NSInteger enum on the Mac (a comparator block returns it in rax).  The header says `typedef enum {-1, 0, 1}`, an int: a block compiled against it
+# returns -1 as 0x00000000ffffffff in rax, which Apple's Foundation reads as +4294967295, so every sortUsingComparator: ran backwards (the Cocoa Finder's list view came out reversed)
+if sub('NSObject.h', r'typedef enum NSComparisonResult \{', 'typedef enum NSComparisonResult : long {'): done.append('NSObject.h')
 # the subscripting methods (declarations only), imported at the end of Foundation.h
 open(os.path.join(d, 'Foundation', 'NSSubscripting_pear.h') if os.path.isdir(os.path.join(d, 'Foundation')) else os.path.join(d, 'NSSubscripting_pear.h'), 'w').write('''/* tools/sdk/patch-foundation-headers.py: declarations of the subscripting methods that the macOS SDK has */
 #import <Foundation/NSArray.h>
