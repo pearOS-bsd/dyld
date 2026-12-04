@@ -1,0 +1,7 @@
+# set (dyld_*_os_versions), macOS release; every set is one the macOS 26.7.2 AppKit compares against (movabs constants 0x07E7xxxx..0x07E9xxxx)
+0x07e70f01 0x000e0400   # 14.4
+0x07e71001 0x000e0500   # 14.5
+0x07e80000 0x000f0000   # 15.0 (fall 2024)
+0x07e90000 0x001a0000   # 26.0 (fall 2025)
+0x07e90100 0x001a0100   # 26.1
+0x07e90200 0x001a0200   # 26.2

@@ -89,6 +89,10 @@ cp $W/llvm-libcxx/libunwind/include/mach-o/compact_unwind_encoding.h $I/mach-o/
 # the two headers Apple's build generates: the version map (AvailabilityVersions) and the version of the prebuilt loader layout.  The latter is OURS on purpose
 # ('pear'): a dyld whose number differs from the one in the cache's PrebuiltLoaderSet ignores those and loads just in time, instead of reading Apple's layout with ours
 python3 $W/AvailabilityVersions/availability --preprocess $W/AvailabilityVersions/templates/VersionMap.h $C/avail/dyld/VersionMap.h
+# Apple's open AvailabilityVersions (157.2, the latest published) stops at macOS 14.3: a program linked with SDK 15 or 26 got the version set of 14.3 (0x07e70e01), so
+# dyld_program_sdk_at_least(dyld_fall_2025_os_versions) and the like answered NO and AppKit stayed in its pre-Liquid-Glass look.  VersionMap-extra.txt holds the rows after 14.3
+# (the sets are the constants the macOS 26.7.2 AppKit tests; the macOS column is the release they stand for); they are put before the closing of the table
+python3 $H/versionmap-extend.py $C/avail/dyld/VersionMap.h $H/VersionMap-extra.txt || exit 1
 echo "#define PREBUILTLOADER_VERSION 0x70656172" > $C/avail/PrebuiltLoader_version.h
 # sandbox: the private interface is not open; there is no sandbox on pearOS (sandbox_check answers "allowed", dyld_stubs)
 cat > $I/sandbox/private.h <<'SB'
