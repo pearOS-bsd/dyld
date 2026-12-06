@@ -92,7 +92,11 @@ python3 $W/AvailabilityVersions/availability --preprocess $W/AvailabilityVersion
 # Apple's open AvailabilityVersions (157.2, the latest published) stops at macOS 14.3: a program linked with SDK 15 or 26 got the version set of 14.3 (0x07e70e01), so
 # dyld_program_sdk_at_least(dyld_fall_2025_os_versions) and the like answered NO and AppKit stayed in its pre-Liquid-Glass look.  VersionMap-extra.txt holds the rows after 14.3
 # (the sets are the constants the macOS 26.7.2 AppKit tests; the macOS column is the release they stand for); they are put before the closing of the table
-[ "${DYLD_VERSIONMAP_EXTRA:-0}" = 1 ] && { python3 $H/versionmap-extend.py $C/avail/dyld/VersionMap.h $H/VersionMap-extra.txt || exit 1; }	# OPT-IN (DYLD_VERSIONMAP_EXTRA=1): with it every program linked with SDK 15/26 (the Mac apps of the image) gets AppKit's Liquid Glass, whose rendering on pearOS is not finished (Solarium/docs/FINDER-GLASS.md); off, the image behaves as before
+# ON by default (DYLD_VERSIONMAP_EXTRA=0 builds the old table).  The set is derived from the LC_BUILD_VERSION sdk of the MAIN executable only
+# (ProcessConfig::Process::findVersionSetEquivalent, dyld/DyldProcessConfig.cpp): programs linked with SDK <= 14.3 (every program of ours except the Finder, SDK 14.0) get the
+# same set as before, programs linked with SDK 14.4 or later (Apple's own SDK 26.7.2 programs of the image: QuickLookUIService, ViewBridgeAuxiliary, Mac apps the user installs)
+# now get what a Mac gives them, so AppKit takes the Liquid Glass path in them as it does on a Mac (docs/development/FINDER-PIXEL-DIFF.md 'Glass path in the ISO')
+[ "${DYLD_VERSIONMAP_EXTRA:-1}" = 1 ] && { python3 $H/versionmap-extend.py $C/avail/dyld/VersionMap.h $H/VersionMap-extra.txt || exit 1; }
 echo "#define PREBUILTLOADER_VERSION 0x70656172" > $C/avail/PrebuiltLoader_version.h
 # sandbox: the private interface is not open; there is no sandbox on pearOS (sandbox_check answers "allowed", dyld_stubs)
 cat > $I/sandbox/private.h <<'SB'
