@@ -7,6 +7,21 @@ need not exist.  LIST: install names, one per line (default tools/framework-path
 Found with cfprefsd, which dlopen()s FSEvents by the alias path and calls a null function pointer when that fails."""
 import os, sys
 
+if len(sys.argv) > 3 and sys.argv[1] == '--dirs':
+    # python3 tools/fwskel.py --dirs ROOT LIST: the directories of the image paths of the dyld cache (LIST: one install path per line, as `dyld_info -cache` or ipsw print them).
+    # dlopen() of an alias path (ApplicationServices.framework/Frameworks/ATS.framework/Versions/A/Resources/libFontRegistry.dylib: a symlink in the middle) is found in the cache
+    # only when realpath() of the directory part works, so the directories must exist although the dylib does not (found with WebKit: CoreText's libFontRegistryLibrary() aborted)
+    root = sys.argv[2]; n = 0
+    for line in open(sys.argv[3]):
+        p = line.strip()
+        if not p.startswith('/'):
+            continue
+        d = os.path.join(root, os.path.dirname(p).lstrip('/'))
+        if not os.path.isdir(d):
+            os.makedirs(d, exist_ok=True); n += 1
+    print('fwskel: %d directories' % n)
+    sys.exit(0)
+
 def link(target, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.lexists(path):
