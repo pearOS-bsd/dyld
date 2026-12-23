@@ -10,40 +10,10 @@ W="${1:-/root/oss}"; OUT="$2"; H="$R/tools/sdk"
 rm -rf $W/dyld-sdk; cp -R $W/sdk $W/dyld-sdk; I=$W/dyld-sdk/usr/include; L=$W/llvm-libcxx/libcxx; C=$W/libcxx-cfg
 # the sources only this build needs (not in fetch-sources.sh, which the ISO build runs)
 for n in cctools AvailabilityVersions; do [ -d $W/$n ] || git clone -q --depth 1 https://github.com/apple-oss-distributions/$n $W/$n || exit 1; done
-# libc++ and libunwind headers of LLVM (Apache-2.0 with LLVM exceptions), only those folders
-[ -d $W/llvm-libcxx ] || git clone -q --depth 1 --filter=blob:none --sparse --branch llvmorg-21.1.8 https://github.com/llvm/llvm-project $W/llvm-libcxx || exit 1
-git -C $W/llvm-libcxx sparse-checkout set libcxx/include libcxx/vendor libcxxabi/include libunwind/include || exit 1
-mkdir -p $I/System/sys $C
+sh $H/libcxx-headers.sh $W || exit 1
+mkdir -p $I/System/sys
 cp $W/xnu/bsd/sys/reason.h $I/System/sys/ 2>/dev/null
 cp $W/Libc/include/FreeBSD/nl_types.h $I/ 2>/dev/null
-cat > $C/__config_site <<'S'
-#ifndef _LIBCPP___CONFIG_SITE
-#define _LIBCPP___CONFIG_SITE
-#define _LIBCPP_ABI_VERSION 1
-#define _LIBCPP_ABI_NAMESPACE __1
-#define _LIBCPP_ABI_FORCE_ITANIUM 0
-#define _LIBCPP_ABI_FORCE_MICROSOFT 0
-#define _LIBCPP_HAS_THREADS 1
-#define _LIBCPP_HAS_MONOTONIC_CLOCK 1
-#define _LIBCPP_HAS_TERMINAL 1
-#define _LIBCPP_HAS_MUSL_LIBC 0
-#define _LIBCPP_HAS_THREAD_API_PTHREAD 1
-#define _LIBCPP_HAS_THREAD_API_EXTERNAL 0
-#define _LIBCPP_HAS_THREAD_API_WIN32 0
-#define _LIBCPP_HAS_THREAD_API_C11 0
-#define _LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS 0
-#define _LIBCPP_HAS_FILESYSTEM 1
-#define _LIBCPP_HAS_RANDOM_DEVICE 1
-#define _LIBCPP_HAS_LOCALIZATION 1
-#define _LIBCPP_HAS_UNICODE 1
-#define _LIBCPP_HAS_WIDE_CHARACTERS 1
-#define _LIBCPP_HAS_TIME_ZONE_DATABASE 0
-#define _LIBCPP_INSTRUMENTED_WITH_ASAN 0
-#define _LIBCPP_PSTL_BACKEND_SERIAL
-#define _LIBCPP_HARDENING_MODE_DEFAULT _LIBCPP_HARDENING_MODE_NONE
-#endif
-S
-cp $L/vendor/llvm/default_assertion_handler.in $C/__assertion_handler
 # availability: the headers of the tree define the macros in terms of attributes that the open tree cannot resolve; override them with empty ones (placed first in the include path)
 mkdir -p $C/avail/os
 LIST="SPI_AVAILABLE SPI_DEPRECATED API_AVAILABLE API_UNAVAILABLE API_DEPRECATED API_DEPRECATED_WITH_REPLACEMENT __OSX_DEPRECATED __OSX_AVAILABLE __OSX_AVAILABLE_STARTING __OSX_AVAILABLE_BUT_DEPRECATED __OSX_AVAILABLE_BUT_DEPRECATED_MSG __API_AVAILABLE __API_UNAVAILABLE __API_DEPRECATED __API_DEPRECATED_WITH_REPLACEMENT __API_AVAILABLE_BEGIN __API_AVAILABLE_END __API_DEPRECATED_BEGIN __API_DEPRECATED_END __API_UNAVAILABLE_BEGIN __API_UNAVAILABLE_END __SPI_AVAILABLE __OS_AVAILABILITY __OSX_AVAILABLE_BUT_DEPRECATED_MSG"
