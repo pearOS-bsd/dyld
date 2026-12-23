@@ -11,41 +11,13 @@ rm -rf $W/dyld-sdk; cp -R $W/sdk $W/dyld-sdk; I=$W/dyld-sdk/usr/include; L=$W/ll
 # the sources only this build needs (not in fetch-sources.sh, which the ISO build runs)
 for n in cctools AvailabilityVersions; do [ -d $W/$n ] || git clone -q --depth 1 https://github.com/apple-oss-distributions/$n $W/$n || exit 1; done
 sh $H/libcxx-headers.sh $W || exit 1
-mkdir -p $I/System/sys
-cp $W/xnu/bsd/sys/reason.h $I/System/sys/ 2>/dev/null
-cp $W/Libc/include/FreeBSD/nl_types.h $I/ 2>/dev/null
+sh $H/extend-sdk.sh $W $I || exit 1
 # availability: the headers of the tree define the macros in terms of attributes that the open tree cannot resolve; override them with empty ones (placed first in the include path)
 mkdir -p $C/avail/os
 LIST="SPI_AVAILABLE SPI_DEPRECATED API_AVAILABLE API_UNAVAILABLE API_DEPRECATED API_DEPRECATED_WITH_REPLACEMENT __OSX_DEPRECATED __OSX_AVAILABLE __OSX_AVAILABLE_STARTING __OSX_AVAILABLE_BUT_DEPRECATED __OSX_AVAILABLE_BUT_DEPRECATED_MSG __API_AVAILABLE __API_UNAVAILABLE __API_DEPRECATED __API_DEPRECATED_WITH_REPLACEMENT __API_AVAILABLE_BEGIN __API_AVAILABLE_END __API_DEPRECATED_BEGIN __API_DEPRECATED_END __API_UNAVAILABLE_BEGIN __API_UNAVAILABLE_END __SPI_AVAILABLE __OS_AVAILABILITY __OSX_AVAILABLE_BUT_DEPRECATED_MSG"
 for h in Availability.h AvailabilityMacros.h AvailabilityInternal.h os/availability.h; do
   { echo "#include_next <$h>"; for m in $LIST; do echo "#undef $m"; echo "#define $m(...)"; done; echo "#undef __OSX_UNAVAILABLE"; echo "#define __OSX_UNAVAILABLE"; } > $C/avail/$h
 done
-# headers the open sources do not give: copy what exists, generate sys/syscall.h from syscalls.master, stub the private ones
-mkdir -p $I/kern
-cp $W/xnu/osfmk/kern/kcdata.h $I/kern/ 2>/dev/null; cp $W/Libc/darwin/libc_private.h $I/ 2>/dev/null
-awk '/^[0-9]+[ \t]/ { n=$1; if (match($0,/[{][^}]*[}]/)) { d=substr($0,RSTART,RLENGTH); if (match(d,/[a-z_0-9A-Z]+[(]/)) { nm=substr(d,RSTART,RLENGTH-1); print "#define\tSYS_" nm "\t" n } } }' $W/xnu/bsd/kern/syscalls.master > $I/sys/syscall.h
-[ -f $I/sandbox.h ] || echo "/* stub: private header, not in the open sources */" > $I/sandbox.h
-mkdir -p $I/os $I/sandbox; cp $W/xnu/libkern/os/base_private.h $I/os/ 2>/dev/null; cp $W/xnu/libsyscall/mach/mach/mach_init.h $I/mach/ 2>/dev/null; [ -f $I/CrashReporterClient.h ] || echo "/* stub: private header, not in the open sources */" > $I/CrashReporterClient.h; [ -f $I/sandbox/private.h ] || echo "/* stub */" > $I/sandbox/private.h; cp $W/xnu/libkern/os/atomic.h $W/xnu/libkern/os/atomic_private.h $W/xnu/libkern/os/atomic_private_arch.h $W/xnu/libkern/os/atomic_private_impl.h $I/os/; cp $W/xnu/bsd/sys/ulock.h $W/xnu/bsd/sys/dirent_private.h $I/sys/; cp $W/xnu/libkern/os/log_private.h $W/xnu/libkern/os/reason_private.h $I/os/; cp $W/xnu/osfmk/mach/sync_policy.h $I/mach/
-# the FreeBSD flavour of Libc's xlocale_private.h is C only: add the casts C++ needs
-sed -i "" -e "s/struct xlocale_refcounted \*obj = val;/struct xlocale_refcounted *obj = (struct xlocale_refcounted *)val;/" $I/xlocale_private.h 2>/dev/null
-# the user side Mach headers of libsyscall (mach/mach.h with mach_init.h, mach_task_self, vm_allocate ...) in place of the kernel ones, os/ headers of libkern, CrashReporterClient
-cp -R $W/xnu/libsyscall/mach/mach/*.h $I/mach/ 2>/dev/null
-cp $W/xnu/libkern/os/overflow.h $W/xnu/libkern/os/base.h $I/os/ 2>/dev/null
-cat > $I/CrashReporterClient.h <<'R'
-/* written by build-dyld.sh: Apple's header is not open; the messages go nowhere */
-#ifndef PEAR_CRASHREPORTERCLIENT_H
-#define PEAR_CRASHREPORTERCLIENT_H
-#define CRSetCrashLogMessage(m) ((void)(m))
-#define CRSetCrashLogMessage2(m) ((void)(m))
-#define CRGetCrashLogMessage() ((const char *)0)
-/* os/crashlog_private.h (libplatform) writes into this; defined in dyld/src/stubs.c */
-struct crashreporter_annotations_t { const char *message, *message2, *signature, *backtrace; unsigned long long abort_cause; };
-#ifdef __cplusplus
-extern "C"
-#endif
-extern struct crashreporter_annotations_t gCRAnnotations;
-#endif
-R
 # the Mach interfaces as libsyscall sees them (LIBSYSCALL_INTERFACE: vm_allocate, vm_deallocate ... are declared; without it vm_map.defs skips them), ahead of the tree's headers
 mkdir -p $C/avail/mach
 for defs in vm_map mach_vm mach_port task thread_act mach_host; do
