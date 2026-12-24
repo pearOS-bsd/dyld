@@ -19,14 +19,18 @@
 struct crashreporter_annotations_t gCRAnnotations;
 
 /*
- * AMFI: pearOS does not enforce code signing.  A program that is not set-uid/set-gid gets what a Mac gives with amfi_get_out_of_my_way (DYLD_* variables,
- * interposing); a set-uid or set-gid one gets nothing, so the environment of the caller cannot put code into it.
+ * AMFI: what libamfi's amfi_check_dyld_policy_self does, the question to the kernel: __mac_syscall("AMFI", 90, {input, &output}).  The kernel decides what a
+ * process may do (DYLD_* variables, interposing, @-paths), as on a Mac: darwinator answers as the Mac's kernel, and restricts what System Integrity
+ * Protection restricts.  A kernel without that call leaves a set-uid or set-gid program nothing and another one everything.
  */
+extern int __mac_syscall(const char *policy, int call, void *arg);
 int
 amfi_check_dyld_policy_self(uint64_t input_flags, uint64_t *output_flags)
 {
-	(void)input_flags;
-	*output_flags = issetugid() ? 0 : 0x3ff;
+	struct { uint64_t input; uint64_t *output; } arg = { input_flags, output_flags };
+	*output_flags = 0;
+	int r = __mac_syscall("AMFI", 90, &arg);
+	if (r != 0) *output_flags = issetugid() ? 0 : 0x3ff;
 	return 0;
 }
 

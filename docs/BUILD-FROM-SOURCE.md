@@ -35,3 +35,15 @@ Open:
 1. Menu bar clock drawn twice: **not caused by dyld** (the first reading was wrong; it also shows with the Mac's dyld after Control Center restarts).  Control Center never writes `/tmp/.pearos-cc-statusbar` because `uname` tells a Mach-O program "Darwin", so SystemUIServer does not step aside (pearOS-bsd/apps, not fixed yet).
 2. `lsd` crashes at boot (SIGSEGV 0x7ff81ffeac02) with both dylds: not ours, but open.
 3. Not measured: launch time and memory against the Mac's dyld; arm64; other programs.
+
+## Compared with Apple's dyld (2026-12-25)
+`amfi_check_dyld_policy_self` (libamfi is closed) now asks the kernel as libamfi does (`__mac_syscall("AMFI", 90, ...)`, answered by darwinator as the Mac's kernel answers), in place of a
+fixed "everything allowed": a program that System Integrity Protection restricts gets no `DYLD_*` variables with our dyld too.
+
+`tools/dyldtest` prints what a program sees of the loader (initializers, TLV, weak symbols, dlopen / dlsym / dladdr / dlclose, `@rpath`, add-image callbacks, `DYLD_INSERT_LIBRARIES`,
+`DYLD_LIBRARY_PATH`, `__RESTRICT`, a missing library).  `sh run.sh build OUT` on a Mac, `sh run.sh run OUT` on both systems.  On the lab VM (same darwinator, same shared cache of
+macOS 26.7.2) our dyld and Apple's dyld-1387.2 give the same 86 lines.  Against the Mac itself the one difference was the `__RESTRICT` program: darwinator's answer to AMFI did not look at
+that input bit (fixed in darwinator).
+
+Not the same as Apple's: the source is dyld-1378, the newest published one (the Mac of the tests has 1387.2); the prebuilt loader sets of the cache are ignored (images load just in time);
+arm64 is not built.

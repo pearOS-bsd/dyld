@@ -3,9 +3,9 @@ name: dyld
 # darwinator and the shared cache of an owner's Mac, so that is not done here.
 on:
   push:
-    paths: ['tools/sdk/**', 'tools/dyldcheck/**', 'src/**', 'upstream/freebsd-sha/**', '.github/workflows/dyld.yml']
+    paths: ['tools/sdk/**', 'tools/dyldcheck/**', 'tools/dyldtest/**', 'src/**', 'upstream/freebsd-sha/**', '.github/workflows/dyld.yml']
   pull_request:
-    paths: ['tools/sdk/**', 'tools/dyldcheck/**', 'src/**', 'upstream/freebsd-sha/**', '.github/workflows/dyld.yml']
+    paths: ['tools/sdk/**', 'tools/dyldcheck/**', 'tools/dyldtest/**', 'src/**', 'upstream/freebsd-sha/**', '.github/workflows/dyld.yml']
   workflow_dispatch:
 jobs:
   build:
@@ -28,3 +28,12 @@ jobs:
         with:
           name: dyld-x86_64
           path: dyld
+  dyldtest:
+    # the loader test on Apple's dyld (the reference of tools/dyldtest; pearOS needs darwinator and an owner's shared cache)
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh tools/dyldtest/run.sh build "$PWD/out"
+          sh tools/dyldtest/run.sh run "$PWD/out" | tee out.txt
+          grep -q '^a_value 7' out.txt && grep -q '^a_value 1000' out.txt && grep -q '^Library not loaded: @rpath/liba.dylib' out.txt
