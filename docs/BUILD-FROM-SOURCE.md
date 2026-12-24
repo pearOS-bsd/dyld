@@ -43,7 +43,8 @@ fixed "everything allowed": a program that System Integrity Protection restricts
 `tools/dyldtest` prints what a program sees of the loader (initializers, TLV, weak symbols, dlopen / dlsym / dladdr / dlclose, `@rpath`, add-image callbacks, `DYLD_INSERT_LIBRARIES`,
 `DYLD_LIBRARY_PATH`, `__RESTRICT`, a missing library).  `sh run.sh build OUT` on a Mac, `sh run.sh run OUT` on both systems.  On the lab VM (same darwinator, same shared cache of
 macOS 26.7.2) our dyld and Apple's dyld-1387.2 give the same 86 lines.  Against the Mac itself the one difference was the `__RESTRICT` program: darwinator's answer to AMFI did not look at
-that input bit (fixed in darwinator).
+that input bit (fixed in darwinator).  With that, a private VM gives the Mac's lines too.  dyld's own `LC_BUILD_VERSION` is now macOS 26.0 (it was 14.0, and dyld then called a program
+"built for macOS 26.0 which is newer than running OS").
 
 Not the same as Apple's: the source is dyld-1378, the newest published one (the Mac of the tests has 1387.2); the prebuilt loader sets of the cache are ignored (images load just in time);
 arm64 is not built.

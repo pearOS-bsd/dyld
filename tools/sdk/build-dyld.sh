@@ -137,7 +137,8 @@ for f in $R/src/stubs.c $R/src/digest.c $R/upstream/freebsd-sha/sha1.c $R/upstre
 done
 $CXX $FL -c $R/src/stubs.cpp -o $OBJ/pear_stubs_cpp.o 2>$OBJ/err/stubs_cpp.txt && rm $OBJ/err/stubs_cpp.txt || { echo "== stubs.cpp"; grep -m5 error: $OBJ/err/stubs_cpp.txt; }
 . "$H/build-dyld-libs.sh"
-/usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 14.0 14.0 -e __dyld_start -pagezero_size 0 -image_base 0 -fixup_chains -exported_symbol __dyld_start -o $W/dyld-obj/dyld.exe $OBJ/*.o $OBJ/lib*.a > $OBJ/link.txt 2>&1 && python3 $R/tools/sdk/mkdylinker.py $OBJ/dyld.exe $OBJ/dyld && echo "LINKED: $OBJ/dyld" || {
+# the minOS / SDK of dyld itself say the macOS it stands in for (dyld calls a program "newer than running OS" by them, Loader.cpp)
+/usr/local/llvm21/bin/ld64.lld --error-limit=0 -arch x86_64 -platform_version macos 26.0 26.0 -e __dyld_start -pagezero_size 0 -image_base 0 -fixup_chains -exported_symbol __dyld_start -o $W/dyld-obj/dyld.exe $OBJ/*.o $OBJ/lib*.a > $OBJ/link.txt 2>&1 && python3 $R/tools/sdk/mkdylinker.py $OBJ/dyld.exe $OBJ/dyld && echo "LINKED: $OBJ/dyld" || {
   grep "undefined symbol" $OBJ/link.txt | sed -e "s/.*undefined symbol: //" | sort -u > $OBJ/undefined.txt; echo "undefined symbols: $(wc -l < $OBJ/undefined.txt)"; }
 cat $OBJ/err/*.txt 2>/dev/null | grep -E "error:" | sed -E 's/^[^ ]+ //' | sort | uniq -c | sort -rn | head -14
 [ -f $OBJ/dyld ] || { echo "dyld did not link (see $OBJ/err and $OBJ/link.txt)"; exit 1; }
