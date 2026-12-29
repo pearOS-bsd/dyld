@@ -1,0 +1,23 @@
+--- a/dyld/DyldProcessConfig.cpp
++++ b/dyld/DyldProcessConfig.cpp
+@@ -102,6 +102,7 @@
+ // mach_o
+ #include "UnsafeHeader.h"
+ #include "Image.h"
++#include "PearSystemSwiftUI.h"	// Modified for pearOS
+ 
+ #if BUILDING_DYLD && SUPPORT_IGNITION
+     #include <ignition/ignite.h>
+@@ -1926,6 +1927,12 @@
+             console("Note: LC_DYLD_ENVIRONMENT env vars disabled by AMFI\n");
+     }
+ 
++#if BUILDING_DYLD
++    // Modified for pearOS: our SwiftUI for the programs it can serve (src/PearSystemSwiftUI.cpp); after any DYLD_FRAMEWORK_PATH of the user
++    if ( const char* swiftUIDir = pearSystemSwiftUIDir(process.mainExecutableHdr, syscall, log.searching || log.libraries) )
++        setString(allocator, _frameworkPathOverridesEnv, swiftUIDir);
++#endif
++
+     if ( !cache.cryptexOSPath.empty() )
+         this->_cryptexRootPath = cache.cryptexOSPath.data();
+ 

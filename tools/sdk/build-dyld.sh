@@ -113,8 +113,11 @@ struct fat_arch_64 { int32_t cputype; int32_t cpusubtype; uint64_t offset; uint6
 #endif
 P
 RES=$(ls -d /usr/local/llvm21/lib/clang/*/include | tail -1); CXX=/usr/local/llvm21/bin/clang++
-cd $W/dyld || exit 1
-FL="--target=x86_64-apple-macosx14.0 -std=c++20 -nostdinc -nostdinc++ -isystem $C/avail -isystem $C -isystem $L/include -isystem $W/llvm-libcxx/libcxxabi/include -isystem $RES -isystem $I -include $C/dyld_prelude.h -I$W/dyld -Ilsl -I$W/libplatform/private -I$W/xnu/libsyscall/wrappers/libproc -Idyld -Icommon -Iinclude -Iinclude/mach-o -Imach_o -Imach_o_writer -DDYLD_EXCLAVEKIT_UNAVAILABLE= -DDYLD_DRIVERKIT_UNAVAILABLE= -Ilibdyld -Icache_builder -Iother-tools -DBUILDING_DYLD=1 -I$R/src/include -D_DONT_USE_CTYPE_INLINE_ -DXNU_PLATFORM_MacOSX -D_FORTIFY_SOURCE=0 -fno-exceptions -fno-rtti -fno-unwind-tables -fno-threadsafe-statics -D_LIBCPP_NO_EXCEPTIONS=1 -Os -DSUPPORT_VM_LAYOUT=1 -w -ferror-limit=0"
+# dyld is compiled from a copy of the fetched sources with our changes to them (src/patches, marked "Modified for pearOS")
+S=$W/dyld-src; rm -rf $S; cp -R $W/dyld $S
+for p in $R/src/patches/*.patch; do patch -s -d $S -p1 < $p || { echo "patch failed: $p"; exit 1; }; done
+cd $S || exit 1
+FL="--target=x86_64-apple-macosx14.0 -std=c++20 -nostdinc -nostdinc++ -isystem $C/avail -isystem $C -isystem $L/include -isystem $W/llvm-libcxx/libcxxabi/include -isystem $RES -isystem $I -include $C/dyld_prelude.h -I$S -Ilsl -I$W/libplatform/private -I$W/xnu/libsyscall/wrappers/libproc -Idyld -Icommon -Iinclude -Iinclude/mach-o -Imach_o -Imach_o_writer -DDYLD_EXCLAVEKIT_UNAVAILABLE= -DDYLD_DRIVERKIT_UNAVAILABLE= -Ilibdyld -Icache_builder -Iother-tools -DBUILDING_DYLD=1 -I$R/src/include -D_DONT_USE_CTYPE_INLINE_ -DXNU_PLATFORM_MacOSX -D_FORTIFY_SOURCE=0 -fno-exceptions -fno-rtti -fno-unwind-tables -fno-threadsafe-statics -D_LIBCPP_NO_EXCEPTIONS=1 -Os -DSUPPORT_VM_LAYOUT=1 -w -ferror-limit=0"
 OBJ=$W/dyld-obj; rm -rf $OBJ; mkdir -p $OBJ/err
 SRC="$(ls dyld/*.cpp common/*.cpp mach_o/*.cpp lsl/*.cpp | grep -v -x -e common/SymbolsCache.cpp -e mach_o/LinkerOptimizationHints.cpp -e common/AAREncoder.cpp)"	# not part of dyld: SymbolsCache (cache tools, sqlite), the linker's optimization hints
 # one small script per file's work: the flags are too long for xargs -I
@@ -136,6 +139,8 @@ for f in $R/src/stubs.c $R/src/digest.c $R/upstream/freebsd-sha/sha1.c $R/upstre
   n=$(basename $f .c); $CC $CFL -std=gnu11 -Wno-implicit-function-declaration -I$R/src/include/shim -I$R/upstream/freebsd-sha -I$W/libplatform/private -c $f -o $OBJ/pear_$n.o 2>$OBJ/err/$n.txt && rm $OBJ/err/$n.txt || { echo "== $n"; grep -m5 error: $OBJ/err/$n.txt; }
 done
 $CXX $FL -c $R/src/stubs.cpp -o $OBJ/pear_stubs_cpp.o 2>$OBJ/err/stubs_cpp.txt && rm $OBJ/err/stubs_cpp.txt || { echo "== stubs.cpp"; grep -m5 error: $OBJ/err/stubs_cpp.txt; }
+# our SwiftUI as the system's (docs/SYSTEM-SWIFTUI.md)
+$CXX $FL -c $R/src/PearSystemSwiftUI.cpp -o $OBJ/pear_systemswiftui.o 2>$OBJ/err/systemswiftui.txt && rm $OBJ/err/systemswiftui.txt || { echo "== PearSystemSwiftUI.cpp"; grep -m5 error: $OBJ/err/systemswiftui.txt; }
 # the archive of the atlas (the published common/AAREncoder.cpp writes nothing)
 $CXX $FL -c $R/src/AAREncoder.cpp -o $OBJ/pear_aarencoder.o 2>$OBJ/err/aarencoder.txt && rm $OBJ/err/aarencoder.txt || { echo "== AAREncoder.cpp"; grep -m5 error: $OBJ/err/aarencoder.txt; }
 . "$H/build-dyld-libs.sh"
