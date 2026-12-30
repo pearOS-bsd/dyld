@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// pearOS: our SwiftUI (github.com/pearOS-bsd/SwiftUI) as the system's, without any DYLD_* variable (docs/SYSTEM-SWIFTUI.md).
+// pearOS: our SwiftUI (github.com/pearOS-bsd/SwiftUI) is the system's, without any DYLD_* variable (docs/SYSTEM-SWIFTUI.md).
 // A Mac has SwiftUI in the shared cache and pearOS cannot rebuild Apple's cache, so ours is a file in a directory of its own, and
-// dyld adds that directory to the framework search paths of a program, exactly as DYLD_FRAMEWORK_PATH would (the cache's copy is
-// then overridden, for the cache's own clients of SwiftUI too).  It does so only when ours defines every name the program imports
-// from SwiftUI: a program ours cannot serve keeps Apple's and starts as before.
+// dyld adds that directory to the framework search paths of every program, exactly as DYLD_FRAMEWORK_PATH would (the cache's copy is
+// then overridden, for the cache's own clients of SwiftUI too).  Ours holds SwiftUICore's names as well, so a dependency on
+// SwiftUICore of an image outside the cache is given ours.  There is no choice per program: a name ours lacks is a missing symbol.
 
-#include <fcntl.h>
 #include <string.h>
-#include <unistd.h>
 
-#include "Defines.h"
 #include "DyldDelegates.h"
-#include "DyldProcessConfig.h"
-#include "ExportsTrie.h"
-#include "Image.h"
-#include "Symbol.h"
-#include "UnsafeHeader.h"
 
 #include "PearSystemSwiftUI.h"
 
@@ -28,69 +20,24 @@
 
 namespace dyld4 {
 
-const char* pearSystemSwiftUIDir(const mach_o::UnsafeHeader* mainHdr, const SyscallDelegate& sys, bool log)
+static bool pearOursInUse(const SyscallDelegate& sys)
 {
-    // the program's own direct imports decide: no SwiftUI among its dylibs, nothing to do
-    struct Deps { bool ui[256]; bool core[256]; bool any; int ordinal; };
-    __block Deps deps = {};
-    mainHdr->forEachLinkedDylib(^(const char* loadPath, mach_o::LinkedDylibAttributes, mach_o::Version32, mach_o::Version32, bool, bool& stop) {
-        int ordinal = ++deps.ordinal;
-        if ( ordinal >= 256 )
-            return;
-        if ( strcmp(loadPath, APPLE_SWIFTUI) == 0 )
-            deps.ui[ordinal] = deps.any = true;
-        else if ( strcmp(loadPath, APPLE_SWIFTUICORE) == 0 )
-            deps.core[ordinal] = true;
-    });
-    if ( !deps.any || sys.fileExists(PEAR_SWIFTUI_OFF) || !sys.fileExists(PEAR_SWIFTUI_OURS) )
-        return nullptr;
+    return !sys.fileExists(PEAR_SWIFTUI_OFF) && sys.fileExists(PEAR_SWIFTUI_OURS);
+}
 
-    Diagnostics diag;
-    int         fd   = -1;
-    size_t      size = 0;
-    const void* file = sys.mapFileReadOnly(diag, PEAR_SWIFTUI_OURS, &fd, &size);
-    if ( file == nullptr )
-        return nullptr;
+const char* pearSystemSwiftUIDir(const SyscallDelegate& sys)
+{
+    return pearOursInUse(sys) ? PEAR_SWIFTUI_DIR : nullptr;
+}
 
-    __block unsigned    missing = 0;
-    __block const char* first   = nullptr;
-    if ( (size > sizeof(mach_header_64)) && (((const mach_header*)file)->magic == MH_MAGIC_64) ) {
-        mach_o::Image ours(file, size, mach_o::Image::MappingKind::wholeSliceMapped);
-        mach_o::Image main((const mach_header*)mainHdr);
-        const mach_o::Image* oursPtr = &ours;
-        if ( ours.hasExportsTrie() ) {
-            main.forEachBindTarget(^(const mach_o::Fixup::BindTarget& target, bool& stop) {
-                if ( (target.libOrdinal <= 0) || (target.libOrdinal >= 256) || target.weakImport )
-                    return;
-                bool fails = false;
-                if ( deps.ui[target.libOrdinal] ) {
-                    mach_o::Symbol symbol;
-                    fails = !oursPtr->exportsTrie().hasExportedSymbol(target.symbolName.c_str(), symbol);
-                }
-                // a name taken from Apple's SwiftUICore would give the program Apple's types next to ours
-                else if ( deps.core[target.libOrdinal] ) {
-                    fails = true;
-                }
-                if ( fails && (missing++ == 0) )
-                    first = target.symbolName.c_str();
-            });
-        }
-        else {
-            missing = 1;
-        }
-    }
-    else {
-        missing = 1;
-    }
-    if ( log ) {
-        if ( missing == 0 )
-            console("pearOS: SwiftUI from " PEAR_SWIFTUI_DIR "\n");
-        else
-            console("pearOS: Apple's SwiftUI, ours lacks %u imported names, first %s\n", missing, first ? first : "(none)");
-    }
-    sys.unmapFile(file, size);
-    sys.close(fd);
-    return (missing == 0) ? PEAR_SWIFTUI_DIR : nullptr;
+const char* pearSwiftUILoadPath(const SyscallDelegate& sys, const char* loadPath, const char* clientPath)
+{
+    if ( strcmp(loadPath, APPLE_SWIFTUICORE) != 0 )
+        return loadPath;
+    // what we ship beside ours links Apple's core on purpose (libPearAppleGlue: the class Apple's core asks SwiftUI for)
+    if ( strncmp(clientPath, PEAR_SWIFTUI_DIR "/", sizeof(PEAR_SWIFTUI_DIR)) == 0 )
+        return loadPath;
+    return pearOursInUse(sys) ? APPLE_SWIFTUI : loadPath;
 }
 
 } // namespace dyld4

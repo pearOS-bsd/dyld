@@ -13,11 +13,34 @@
      }
  
 +#if BUILDING_DYLD
-+    // Modified for pearOS: our SwiftUI for the programs it can serve (src/PearSystemSwiftUI.cpp); after any DYLD_FRAMEWORK_PATH of the user
-+    if ( const char* swiftUIDir = pearSystemSwiftUIDir(process.mainExecutableHdr, syscall, log.searching || log.libraries) )
++    // Modified for pearOS: our SwiftUI is the system's (src/PearSystemSwiftUI.cpp); after any DYLD_FRAMEWORK_PATH of the user
++    if ( const char* swiftUIDir = pearSystemSwiftUIDir(syscall) )
 +        setString(allocator, _frameworkPathOverridesEnv, swiftUIDir);
 +#endif
 +
      if ( !cache.cryptexOSPath.empty() )
          this->_cryptexRootPath = cache.cryptexOSPath.data();
  
+--- a/dyld/JustInTimeLoader.cpp
++++ b/dyld/JustInTimeLoader.cpp
+@@ -37,6 +37,7 @@
+ #include "MachOAnalyzer.h"
+ #include "DyldProcessConfig.h"
+ #include "DyldRuntimeState.h"
++#include "PearSystemSwiftUI.h"	// Modified for pearOS
+ 
+ // mach_o
+ #include "UnsafeHeader.h"
+@@ -497,6 +498,12 @@
+             }
+         }
+ 
++#if BUILDING_DYLD
++        // Modified for pearOS: our SwiftUI also stands for SwiftUICore, for the images outside the shared cache
++        if ( !this->dylibInDyldCache )
++            loadPath = pearSwiftUILoadPath(state.config.syscall, loadPath, this->path(state));
++#endif
++
+         const Loader* depLoader = nullptr;
+         // for absolute paths, do a quick check if this is already loaded with exact match
+         if ( loadPath[0] == '/' ) {

@@ -1,16 +1,18 @@
-// SPDX-License-Identifier: BSD-2-Clause
 #ifndef PEAR_SYSTEM_SWIFTUI_H
 #define PEAR_SYSTEM_SWIFTUI_H
-
-namespace mach_o { struct UnsafeHeader; }
+// SPDX-License-Identifier: BSD-2-Clause
+// pearOS (docs/SYSTEM-SWIFTUI.md)
 
 namespace dyld4 {
 
 class SyscallDelegate;
 
-// the framework search directory with our SwiftUI for this program, or nullptr when it keeps the shared cache's
-const char* pearSystemSwiftUIDir(const mach_o::UnsafeHeader* mainHdr, const SyscallDelegate& sys, bool log);
+// the framework search directory with our SwiftUI, or nullptr (not installed, or wsbsd_swiftui="mac")
+const char* pearSystemSwiftUIDir(const SyscallDelegate& sys);
 
-}
+// the path to load for a dependency of an image outside the shared cache: our SwiftUI where it names SwiftUICore
+const char* pearSwiftUILoadPath(const SyscallDelegate& sys, const char* loadPath, const char* clientPath);
+
+} // namespace dyld4
 
 #endif
